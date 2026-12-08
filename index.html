@@ -1,0 +1,94 @@
+<!DOCTYPE html>
+<html lang="es"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Canción para ti</title>
+<script src="config.js"></script>
+<style>
+*{box-sizing:border-box}body{margin:0;font-family:system-ui,sans-serif;background:#1b1530;color:#fff;min-height:100vh;display:flex;justify-content:center;padding:20px}
+.card{width:100%;max-width:460px;background:#2a2147;border-radius:20px;padding:24px;align-self:flex-start;margin-top:20px}
+h1{font-size:1.5rem;margin:0 0 4px}.sub{opacity:.7;margin:0 0 20px}h3{margin:18px 0 8px;font-size:1rem}
+.chips{display:flex;flex-wrap:wrap;gap:8px}
+.chip{border:2px solid #5b4b9a;background:none;color:#fff;border-radius:99px;padding:8px 14px;cursor:pointer;font-size:.95rem}
+.chip.on{background:#ff6fae;border-color:#ff6fae}
+input{width:100%;padding:12px;border-radius:12px;border:2px solid #5b4b9a;background:#1b1530;color:#fff;font-size:1rem;margin-top:8px}
+.main{width:100%;margin-top:22px;padding:14px;border:0;border-radius:14px;background:#ff6fae;color:#fff;font-size:1.1rem;font-weight:700;cursor:pointer}
+.main:disabled{opacity:.5}.alt{background:#5b4b9a;margin-top:10px}
+audio{width:100%;margin-top:16px}pre{white-space:pre-wrap;font-family:inherit;background:#1b1530;padding:12px;border-radius:12px}
+.note{font-size:.85rem;opacity:.7;margin-top:12px}.hide{display:none}
+</style></head><body>
+<div class="card">
+ <h1>🎵 Canción para ti</h1>
+ <p class="sub">Crea una canción con IA en 3 pasos.</p>
+
+ <div id="form">
+  <h3>1. ¿Cuál es el motivo?</h3>
+  <div class="chips" id="occ"></div>
+  <input id="occOther" placeholder="Otro motivo…">
+  <h3>2. ¿Para quién es?</h3>
+  <input id="name" placeholder="Nombre (ej: Juan)" maxlength="40">
+  <h3>3. Ritmo y voz</h3>
+  <div class="chips" id="gen"></div>
+  <div class="chips" id="voi" style="margin-top:10px"></div>
+  <button class="main" id="go">Crear canción</button>
+ </div>
+
+ <div id="wait" class="hide"><h3>Componiendo tu canción… 🎶</h3><p class="note">Puede tardar hasta un minuto. En el plan gratuito la primera vez el servidor puede tardar más en despertar.</p></div>
+
+ <div id="result" class="hide">
+  <h3 id="title"></h3>
+  <audio id="player" controls></audio>
+  <pre id="lyrics"></pre>
+  <button class="main" id="share">Compartir enlace</button>
+  <button class="main alt" id="again">Crear otra</button>
+  <p class="note" id="expNote"></p>
+ </div>
+ <p class="note hide" id="msg"></p>
+</div>
+
+<script>
+const $=id=>document.getElementById(id), API=window.API_URL.replace(/\/$/,'');
+const sel={occ:'',gen:'',voi:'male'};
+function chips(el,key,items){items.forEach(([v,l])=>{const b=document.createElement('button');b.className='chip';b.textContent=l;
+ b.onclick=()=>{sel[key]=v;[...el.children].forEach(c=>c.classList.remove('on'));b.classList.add('on');if(key==='occ')$('occOther').value=''};
+ if(sel[key]===v)b.classList.add('on');el.appendChild(b)})}
+chips($('occ'),'occ',['Cumpleaños','Aniversario','Amor','Amistad','Graduación','Solo por reírnos'].map(x=>[x,x]));
+chips($('gen'),'gen',['Pop','Rap','Reguetón','Salsa','Balada','Rock','Bachata','Cumbia'].map(x=>[x,x]));
+chips($('voi'),'voi',[['male','🎤 Voz masculina'],['female','🎤 Voz femenina']]);
+$('occOther').oninput=()=>{sel.occ='';[...$('occ').children].forEach(c=>c.classList.remove('on'))};
+
+function show(...ids){['form','wait','result'].forEach(i=>$(i).classList.toggle('hide',!ids.includes(i)))}
+function msg(t){$('msg').textContent=t;$('msg').classList.toggle('hide',!t)}
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+
+async function showSong(id){
+  for(let i=0;i<90;i++){
+    const r=await fetch(`${API}/api/songs/${id}`);
+    if(r.status===404){show();$('form').classList.add('hide');msg('Este enlace ya expiró. ¡Crea tu propia canción!');$('form').classList.remove('hide');return}
+    const s=await r.json();
+    if(s.status==='error'){show('form');msg(s.error);return}
+    if(s.status==='ready'){
+      $('title').textContent='🎁 '+s.title;$('lyrics').textContent=s.lyrics;$('player').src=`${API}/api/songs/${id}/audio`;
+      $('expNote').textContent='Este enlace expirará a las '+new Date(s.expiresAt).toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'})+'. Guardar canciones con tu cuenta: próximamente.';
+      history.replaceState(null,'','?s='+id);show('result');msg('');return}
+    await sleep(2500);
+  }
+  show('form');msg('Tardó demasiado, intenta de nuevo.');
+}
+
+$('go').onclick=async()=>{
+  const occasion=sel.occ||$('occOther').value.trim(),name=$('name').value.trim();
+  if(!occasion||!name||!sel.gen)return msg('Completa el motivo, el nombre y el ritmo.');
+  msg('');show('wait');
+  try{
+    const r=await fetch(API+'/api/songs',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({occasion,name,genre:sel.gen,voice:sel.voi})});
+    const j=await r.json();if(!r.ok){show('form');return msg(j.error||'Error')}
+    await showSong(j.id);
+  }catch{show('form');msg('No se pudo conectar con el servidor.')}
+};
+$('share').onclick=async()=>{const url=location.href;
+  try{navigator.share?await navigator.share({title:$('title').textContent,url}):(await navigator.clipboard.writeText(url),msg('Enlace copiado ✅'))}catch{}};
+$('again').onclick=()=>{history.replaceState(null,'','./');$('player').pause();show('form')};
+
+const shared=new URLSearchParams(location.search).get('s');
+if(shared){show('wait');showSong(shared)}
+</script></body></html>

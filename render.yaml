@@ -1,0 +1,25 @@
+services:
+  - type: web
+    name: cancion-api
+    runtime: node
+    plan: free
+    rootDir: api
+    buildCommand: npm install
+    startCommand: node server.js
+    envVars:
+      - key: ELEVENLABS_API_KEY
+        sync: false
+      - key: ANTHROPIC_API_KEY
+        sync: false
+      - key: WEB_ORIGIN
+        value: "*"          # cámbialo por la URL de tu sitio web
+      - key: SONG_SECONDS
+        value: "30"
+      - key: SONG_TTL_MIN
+        value: "60"
+  - type: web
+    name: cancion-web
+    runtime: static
+    rootDir: web
+    buildCommand: ""
+    staticPublishPath: .
